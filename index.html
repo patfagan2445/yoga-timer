@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yoga Timer</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Yoga Timer">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#111111">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<style>
+/* VOICE plain utility, like a gym interval timer
+   IDEA a wall clock: one name, one number
+   PICTURE the countdown itself
+   COLOUR white/black, gray secondary text
+   TYPE system sans
+   LAYOUT everything centered in one column */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111);--ink:light-dark(#111,#eee);--dim:light-dark(#777,#888)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px}
+#sec{color:var(--dim);font-size:15px}
+#name{font-size:clamp(28px,6vw,48px);font-weight:600;margin:6px 0 0}
+#num{font-size:clamp(110px,28vw,220px);font-weight:300;line-height:1;font-variant-numeric:tabular-nums;margin:10px 0}
+#next,#total{color:var(--dim);margin:2px 0}
+.b{margin-top:24px;display:flex;gap:8px}
+button{font:inherit;color:var(--ink);background:none;border:1px solid var(--ink);padding:10px 18px;min-height:44px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+</style>
+</head>
+<body>
+<div id="sec">Warm-up</div>
+<div id="name">Big Reach Breaths</div>
+<div id="num">45</div>
+<p id="next">Next: Cat &amp; Cow</p>
+<p id="total">15:00 left</p>
+<div class="b"><button id="back">Back</button><button id="play">Start</button><button id="skip">Skip</button></div>
+<script>
+{
+const R=[];
+const s=(sec,d,n)=>R.push({sec,d,n});
+s('Warm-up',45,'Big Reach Breaths');s('Warm-up',75,'Cat & Cow');
+for(let r=1;r<=3;r++){const L=r===3,t='Animal Flow, round '+r+' of 3';
+ s(t,L?8:10,'Rag Doll');s(t,15,'Downward Dog');s(t,L?30:15,'Plank');s(t,L?10:12,'Cobra');s(t,L?12:15,"Child's Pose");s(t,L?5:13,'Walk Up Tall');}
+s('Balance',40,'Tree Pose');s('Balance',40,'Tree Pose, other side');s('Balance',10,'Shake It Out');
+for(let i=1;i<=3;i++){s('Core',15,'Boat Pose '+i+' of 3');s('Core',10,'Rest');}
+for(let i=1;i<=3;i++){s('Core',20,'Bridge '+i+' of 3');s('Core',5,'Lower Down');}
+for(let i=1;i<=3;i++){s('Core',10,'Superman '+i+' of 3');s('Core',10,'Rest');}
+s('Flexibility',50,'Butterfly');s('Flexibility',50,'Seated Forward Fold');s('Flexibility',40,'Low Lunge');s('Flexibility',40,'Low Lunge, other side');
+s('Cool-down',30,'Happy Baby');s('Cool-down',30,'Balloon Belly');
+const TOTAL=R.reduce((a,x)=>a+x.d,0),starts=[];let a=0;for(const x of R){starts.push(a);a+=x.d}
+const $=id=>document.getElementById(id);
+const fmt=v=>{v=Math.max(0,Math.ceil(v));return Math.floor(v/60)+':'+String(v%60).padStart(2,'0')};
+let i=0,el=0,run=false,done=false,last=0,beep=-1,ac=null;
+function tone(f,d){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.frequency.value=f;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch(e){}}
+function show(){
+ const x=R[i];$('sec').textContent=x.sec;$('name').textContent=done?'Done':x.n;
+ $('num').textContent=done?'0':Math.ceil(x.d-el);
+ $('next').textContent=done?'':(R[i+1]?'Next: '+R[i+1].n:'Last one');
+ $('total').textContent=fmt(TOTAL-starts[i]-el)+' left';
+ $('play').textContent=done?'Restart':run?'Pause':(el||i?'Resume':'Start');
+}
+function go(k){i=Math.max(0,Math.min(R.length-1,k));el=0;beep=-1;done=false;show()}
+function tick(t){
+ const dt=last?Math.min(.5,(t-last)/1000):0;last=t;
+ if(run){el+=dt;const rem=R[i].d-el,sec=Math.ceil(rem);
+  if(rem<=3&&sec>0&&sec!==beep){beep=sec;tone(660,.12)}
+  if(el>=R[i].d){if(i<R.length-1){go(i+1);tone(990,.4)}else{el=R[i].d;run=false;done=true;tone(990,.8)}}
+  show()}
+ requestAnimationFrame(tick);
+}
+$('play').onclick=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+ if(done){go(0);run=true}else run=!run;show();
+ try{if(run)navigator.wakeLock?.request('screen').catch(()=>{})}catch(e){}};
+$('skip').onclick=()=>go(i+1);
+$('back').onclick=()=>go(el>3?i:i-1);
+document.addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();$('play').click()}});
+show();requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
